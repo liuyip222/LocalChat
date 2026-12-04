@@ -64,15 +64,15 @@ public sealed class SettingsWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(windowHeight, "默认窗口高度");
         dimensions.Children.Add(windowHeight);
         panel.Children.Add(dimensions);
-        panel.Children.Add(new TextBlock { Text = "逻辑像素，随系统缩放；最小 480 × 600，下次启动生效。", FontSize = 11, Margin = new Thickness(0, 8, 0, 18), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "逻辑像素，随系统缩放；最小 280 × 600，下次启动生效。", FontSize = 11, Margin = new Thickness(0, 8, 0, 18), TextWrapping = TextWrapping.Wrap });
         var save = new Button { Content = "保存设置", HorizontalAlignment = HorizontalAlignment.Right };
         save.Click += (_, _) =>
         {
             try
             {
                 if (!Path.IsPathFullyQualified(DataDirectory) || !Path.IsPathFullyQualified(ExportDirectory)) throw new ArgumentException("请选择有效的绝对目录路径。");
-                if (!int.TryParse(windowWidth.Text.Trim(), out var width) || width < 480 || width > 10000)
-                    throw new ArgumentException("默认宽度请输入 480～10000 的整数（逻辑像素）。");
+                if (!int.TryParse(windowWidth.Text.Trim(), out var width) || width < 280 || width > 10000)
+                    throw new ArgumentException("默认宽度请输入 280～10000 的整数（逻辑像素）。");
                 if (!int.TryParse(windowHeight.Text.Trim(), out var height) || height < 600 || height > 10000)
                     throw new ArgumentException("默认高度请输入 600～10000 的整数（逻辑像素）。");
                 _ = Path.GetFullPath(DataDirectory); _ = Path.GetFullPath(ExportDirectory); DialogResult = true;

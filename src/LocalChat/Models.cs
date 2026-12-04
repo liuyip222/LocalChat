@@ -12,6 +12,7 @@ public sealed class Settings
     public string ExportDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "LocalChat");
     public bool EnterToSend { get; set; } = true;
     public bool HideWindowForScreenshot { get; set; }
+    public double SidebarWidth { get; set; } = 210;
     public int DefaultWindowWidth { get; set; } = 1080;
     public int DefaultWindowHeight { get; set; } = 800;
     public List<string> PreviousDataDirectories { get; set; } = [];
@@ -44,6 +45,9 @@ public sealed class Attachment
 
 public sealed class Message
 {
+    public long ConversationId { get; set; } = 1;
+    public string ConversationName { get; set; } = "主会话";
+    public string SourceLabel => "来自 · " + ConversationName;
     public long Id { get; set; }
     public string Text { get; set; } = "";
     public DateTime CreatedUtc { get; set; }
@@ -57,4 +61,32 @@ public sealed class Message
 
 public sealed record PendingFile(string Path, string Name, bool Temporary = false);
 
-public sealed record SearchFilter(string Keyword = "", DateTime? From = null, DateTime? Until = null, string Kind = "all");
+public sealed record SearchFilter(string Keyword = "", DateTime? From = null, DateTime? Until = null, string Kind = "all", long? ConversationId = null);
+
+public sealed record Conversation(long Id, string Name)
+{
+    public bool IsMain => Id == 1;
+}
+
+public sealed class Plan
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public string Mode { get; set; } = "none";
+    public DateTime StartDate { get; set; } = DateTime.Today;
+    public DateTime EndDate { get; set; } = DateTime.Today;
+    public TimeSpan Time { get; set; } = new(9, 0, 0);
+    public bool Completed { get; set; }
+    public DateTime? LastReminder { get; set; }
+    public string Summary => (Completed ? "已完成 · " : "") + (Mode == "none" ? "仅记录" : Mode == "once" ? $"{StartDate:yyyy-MM-dd} {Time:hh\\:mm} 单次提醒" : $"{StartDate:yyyy-MM-dd} 至 {EndDate:yyyy-MM-dd} 每天 {Time:hh\\:mm}");
+    // Local wall-clock schedules follow the user's Windows time zone, including after travel.
+    public DateTime? DueAt(DateTime now)
+    {
+        if (Completed || Mode == "none") return null;
+        var day = Mode == "once" ? StartDate.Date : (now.Date < EndDate.Date ? now.Date : EndDate.Date);
+        var due = day + Time;
+        if (Mode == "daily" && due > now) due = due.AddDays(-1);
+        return due.Date >= StartDate.Date && due <= now && (LastReminder == null || due > LastReminder) ? due : null;
+    }
+}

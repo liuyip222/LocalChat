@@ -130,6 +130,7 @@ internal static class ChatInteractionTests
             check(composer.CommandBindings.Cast<CommandBinding>().Any(b => b.Command == ApplicationCommands.Paste), "composer overrides text-only Paste command so image-only clipboard can execute");
             SmoothScrollingTests.Run(check, list);
             window.Close();
+            OrganizationUiTests.Run(root, check);
         }
         finally
         {

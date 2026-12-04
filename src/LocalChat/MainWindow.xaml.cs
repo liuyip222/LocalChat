@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         SearchResults.ItemsSource = results;
         Composer.CommandBindings.Add(new CommandBinding(ApplicationCommands.Paste, OnPaste,
             (_, e) => { e.CanExecute = !busy && !Composer.IsReadOnly; e.Handled = true; }));
+        InitializeOrganization();
         UpdateHint();
         HideWindowForScreenshotMenu.IsChecked = settings.HideWindowForScreenshot;
         Loaded += async (_, _) => await RunAsync(async () => { await LoadLatestAsync(); Composer.Focus(); });
@@ -47,9 +48,9 @@ public partial class MainWindow : Window
     private void ApplyStartupSize()
     {
         var area = SystemParameters.WorkArea;
-        MinWidth = Math.Min(480, area.Width);
+        MinWidth = Math.Min(280, area.Width);
         MinHeight = Math.Min(600, area.Height);
-        var width = settings.DefaultWindowWidth is >= 480 and <= 10000 ? settings.DefaultWindowWidth : 1080;
+        var width = settings.DefaultWindowWidth is >= 280 and <= 10000 ? settings.DefaultWindowWidth : 1080;
         var height = settings.DefaultWindowHeight is >= 600 and <= 10000 ? settings.DefaultWindowHeight : 800;
         Width = Math.Clamp(width, MinWidth, area.Width);
         Height = Math.Clamp(height, MinHeight, area.Height);
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
     }
     private async Task<List<Message>> LoadAsync(SearchFilter filter, long? before = null)
     {
+        filter = Scope(filter);
         var currentStore = store;
         return await Task.Run(() =>
         {
@@ -276,7 +278,7 @@ public partial class MainWindow : Window
     {
         var files = pending.ToList();
         var progress = new Progress<string>(message => Status.Text = message);
-        await store.SendAsync(Composer.Text, files, progress);
+        await store.SendAsync(Composer.Text, files, progress, selectedConversationId);
         Composer.Clear();
         pending.Clear();
         foreach (var file in files) DeleteTemp(file);
@@ -381,17 +383,24 @@ public partial class MainWindow : Window
         UpdateSearchLayout();
         Composer.Focus();
     }
-    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e) => UpdateSearchLayout();
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e) { UpdateSidebarLayout(); UpdateSearchLayout(); UpdateCompactComposer(); }
     private void UpdateSearchLayout()
     {
         if (SearchPanel == null || SearchColumn == null) return;
         // Narrow windows use an overlay instead of squeezing the chat or forcing a wider window.
-        var overlay = ActualWidth < 800;
+        var overlay = ActualWidth - SidebarColumn.Width.Value < 800;
         SearchPanel.Visibility = searchOpen ? Visibility.Visible : Visibility.Collapsed;
         SearchColumn.Width = new GridLength(searchOpen && !overlay ? 300 : 0);
         Grid.SetColumn(SearchPanel, overlay ? 0 : 1);
         SearchPanel.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
-        SearchPanel.Width = overlay ? 300 : double.NaN;
+        SearchPanel.Width = overlay ? Math.Min(300, Math.Max(200, ActualWidth - 16)) : double.NaN;
+    }
+    private void UpdateCompactComposer()
+    {
+        if (KeyboardHint == null || SendButton == null) return;
+        var chatWidth = ActualWidth - SidebarColumn.Width.Value - SearchColumn.Width.Value;
+        KeyboardHint.Visibility = chatWidth < 500 ? Visibility.Collapsed : Visibility.Visible;
+        SendButton.Padding = chatWidth < 340 ? new Thickness(8, 8, 8, 8) : new Thickness(22, 8, 22, 8);
     }
     private async void OnSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; await SearchAsync(false); } }
     private async void OnSearch(object sender, RoutedEventArgs e) => await SearchAsync(false);
@@ -401,7 +410,7 @@ public partial class MainWindow : Window
         if (!more)
         {
             if (FromDate.SelectedDate > ToDate.SelectedDate) throw new ArgumentException("开始日期不能晚于结束日期。");
-            activeFilter = new(SearchText.Text, FromDate.SelectedDate, ToDate.SelectedDate?.AddDays(1), (string)((ComboBoxItem)KindFilter.SelectedItem).Tag);
+            activeFilter = new(SearchText.Text, FromDate.SelectedDate, ToDate.SelectedDate?.AddDays(1), (string)((ComboBoxItem)KindFilter.SelectedItem).Tag, selectedConversationId == 1 ? null : selectedConversationId);
             resultsBefore = null; results.Clear();
         }
         var list = await Task.Run(() => store.Query(activeFilter, resultsBefore));
@@ -455,6 +464,7 @@ public partial class MainWindow : Window
                     ExportDirectory = dialog.ExportDirectory,
                     EnterToSend = dialog.EnterToSend,
                     HideWindowForScreenshot = settings.HideWindowForScreenshot,
+                    SidebarWidth = settings.SidebarWidth,
                     DefaultWindowWidth = dialog.DefaultWindowWidth,
                     DefaultWindowHeight = dialog.DefaultWindowHeight,
                     PreviousDataDirectories = (settings.PreviousDataDirectories ?? []).Concat(
@@ -493,10 +503,10 @@ public partial class MainWindow : Window
     }
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (uninstalling) { foreach (var file in pending) DeleteTemp(file); return; }
+        if (uninstalling) { CleanupDrafts(); return; }
         if (busy) { e.Cancel = true; Status.Text = "正在处理，请完成后再关闭。"; return; }
-        if ((!string.IsNullOrWhiteSpace(Composer.Text) || pending.Count > 0) && MessageBox.Show(this, "还有未发送的内容，确认退出并丢弃？", "退出 LocalChat", MessageBoxButton.YesNo) != MessageBoxResult.Yes) { e.Cancel = true; return; }
-        foreach (var file in pending) DeleteTemp(file);
+        if ((!string.IsNullOrWhiteSpace(Composer.Text) || pending.Count > 0 || drafts.Values.Any(d => !string.IsNullOrWhiteSpace(d.Text) || d.Files.Count > 0)) && MessageBox.Show(this, "还有未发送的内容，确认退出并丢弃？", "退出 LocalChat", MessageBoxButton.YesNo) != MessageBoxResult.Yes) { e.Cancel = true; return; }
+        CleanupDrafts();
     }
 }
 

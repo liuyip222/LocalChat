@@ -1,16 +1,37 @@
-<Window x:Class="LocalChat.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:LocalChat" Title="LocalChat · 本地收件箱" Icon="Assets/localchat.ico" Width="1080" Height="800" MinWidth="480" MinHeight="600" FontFamily="Microsoft YaHei UI" FontSize="14" Background="#F4F6F3" Foreground="#263D32" AllowDrop="True" PreviewDragOver="OnDragOver" Drop="OnDrop" Closing="OnClosing" SizeChanged="OnWindowSizeChanged">
+<Window x:Class="LocalChat.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:LocalChat" Title="LocalChat · 本地收件箱" Icon="Assets/localchat.ico" Width="1080" Height="800" MinWidth="280" MinHeight="600" FontFamily="Microsoft YaHei UI" FontSize="14" Background="#F4F6F3" Foreground="#263D32" AllowDrop="True" PreviewDragOver="OnDragOver" Drop="OnDrop" Closing="OnClosing" SizeChanged="OnWindowSizeChanged">
   <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SearchColumn" Width="0"/></Grid.ColumnDefinitions>
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="8"/><RowDefinition x:Name="ComposerRow" Height="160" MinHeight="160"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <Border Visibility="{Binding Visibility, ElementName=ReturnLatestButton}" BorderBrush="#E0E7DF" BorderThickness="0,0,0,1" Background="#FAFCF9" Padding="16,3">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+        <Button x:Name="SidebarToggle" Grid.ColumnSpan="2" Panel.ZIndex="10" VerticalAlignment="Top" HorizontalAlignment="Left" Width="30" Height="30" Padding="6" Margin="8,6,0,0" Background="Transparent" BorderBrush="Transparent" ToolTip="展开或收起会话栏" AutomationProperties.Name="展开或收起会话栏" Click="OnToggleSidebar">
+          <Canvas Width="18" Height="18"><Rectangle Width="16" Height="16" Canvas.Left="1" Canvas.Top="1" RadiusX="2" RadiusY="2" Stroke="#456551" StrokeThickness="1.6"/><Path Data="M6,2 L6,16" Stroke="#456551" StrokeThickness="2.5"/></Canvas>
+        </Button>
+        <Button x:Name="ReturnLatestButton" Grid.ColumnSpan="2" Panel.ZIndex="9" VerticalAlignment="Top" Margin="0,6,8,0" HorizontalAlignment="Right" Content="返回最新" Height="28" FontSize="11" Padding="8,3" Visibility="Collapsed" Click="OnLatest"/>
+      <Border x:Name="Sidebar" Background="#EAF0E7" BorderBrush="#DCE5DF" BorderThickness="0,0,1,0">
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button x:Name="ReturnLatestButton" Content="返回最新" Height="28" FontSize="11" Padding="8,3" Margin="0,0,8,0" Visibility="Collapsed" Click="OnLatest"/>
-          </StackPanel>
+        <DockPanel Margin="10,4,10,10">
+          <Button DockPanel.Dock="Bottom" Content="◷  计划与提醒" Click="OnPlans" Margin="0,12,0,4"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+          <ListBox x:Name="ConversationsList" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnConversationSelection">
+            <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Margin" Value="0,2"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="TopicFrame" Background="Transparent" CornerRadius="8"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TopicFrame" Property="Background" Value="#DFE9DC"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="TopicFrame" Property="Background" Value="#D4E4D0"/><Setter Property="Foreground" Value="#28543F"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate><DataTemplate><Border Padding="7,10" ToolTip="{Binding Name}">
+              <Border.ContextMenu><ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"><ContextMenu.Resources><Style TargetType="MenuItem"><Style.Triggers><DataTrigger Binding="{Binding IsMain}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></ContextMenu.Resources><MenuItem Header="重命名" Click="OnRenameConversation"/><MenuItem Header="删除会话（保留消息）" Click="OnDeleteConversation"/></ContextMenu></Border.ContextMenu>
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+            </Border></DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+          <Button x:Name="NewConversationButton" Content="＋  新建会话" FontSize="14" HorizontalContentAlignment="Left" Padding="7,10" Margin="0,2" Background="Transparent" BorderThickness="0" ToolTip="新建主题会话" AutomationProperties.Name="新建主题会话" Click="OnNewConversation">
+            <Button.Template><ControlTemplate TargetType="Button"><Border x:Name="NewTopicFrame" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Left"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NewTopicFrame" Property="Background" Value="#DFE9DC"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template>
+          </Button>
+          </StackPanel></ScrollViewer>
+        </DockPanel>
+        <Thumb x:Name="SidebarResizeThumb" HorizontalAlignment="Right" Width="6" Cursor="SizeWE" ToolTip="左右拖动调整侧栏宽度" AutomationProperties.Name="调整侧栏宽度" DragDelta="OnSidebarResize" DragCompleted="OnSidebarResizeCompleted">
+          <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"><Border x:Name="ResizeLine" Background="Transparent" Width="2" HorizontalAlignment="Right"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ResizeLine" Property="Background" Value="#8DA792"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="ResizeLine" Property="Background" Value="#39745C"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template>
+        </Thumb>
         </Grid>
       </Border>
+      <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="8"/><RowDefinition x:Name="ComposerRow" Height="160" MinHeight="160"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid Grid.Row="1">
         <ListBox x:Name="MessagesList" Background="Transparent" BorderThickness="0" Padding="22,4,22,3" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" local:SmoothScrolling.IsEnabled="True" HorizontalContentAlignment="Stretch" SelectionMode="Single">
           <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,15"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
@@ -19,6 +40,7 @@
               <TextBlock Text="{Binding DateLabel}" Visibility="{Binding DateVisibility}" HorizontalAlignment="Center" Foreground="#8E9B91" FontSize="11" Margin="0,4,0,12"/>
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" MaxWidth="610">
+                  <TextBlock Text="{Binding SourceLabel}" Foreground="#5E8067" FontSize="10" HorizontalAlignment="Right" Margin="0,0,3,3"/>
                   <TextBlock Text="{Binding Timestamp}" Foreground="#8C9A90" FontSize="10" HorizontalAlignment="Right" Margin="0,0,3,5"/>
                   <Border x:Name="MessageBubble" HorizontalAlignment="Right" MaxWidth="610" Background="#E1EFDF" BorderBrush="#D2E3D0" BorderThickness="1" CornerRadius="12,3,12,12" Padding="9,7">
                     <Border.ContextMenu>
@@ -96,6 +118,7 @@
       <TextBlock x:Name="Status" Grid.Row="4" Text="" Foreground="#7D8E81" FontSize="11" Margin="10,0,6,6" TextTrimming="CharacterEllipsis">
         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style>
       </TextBlock>
+      </Grid>
     </Grid>
     <Border x:Name="SearchPanel" Grid.Column="1" Visibility="Collapsed" Background="#FBFCF9" BorderBrush="#DCE5DF" BorderThickness="1,0,0,0" Padding="16">
       <DockPanel><StackPanel DockPanel.Dock="Top">
@@ -110,7 +133,7 @@
         <TextBlock x:Name="SearchCount" FontSize="11" Foreground="#8A998E" Margin="0,12,0,9"/>
       </StackPanel>
       <Button x:Name="MoreResultsButton" DockPanel.Dock="Bottom" Content="更多结果" Visibility="Collapsed" Click="OnMoreResults"/>
-      <ListBox x:Name="SearchResults" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnSearchSelection"><ListBox.ItemTemplate><DataTemplate><Border BorderBrush="#E0E7DF" BorderThickness="0,0,0,1" Padding="3,12" Width="230"><StackPanel><TextBlock Text="{Binding Timestamp}" FontSize="10" Foreground="#8A998E"/><TextBlock Text="{Binding Text}" MaxHeight="60" TextWrapping="Wrap" Margin="0,5,0,0"/><ItemsControl ItemsSource="{Binding Attachments}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#5E8067"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Border></DataTemplate></ListBox.ItemTemplate></ListBox>
+      <ListBox x:Name="SearchResults" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnSearchSelection"><ListBox.ItemTemplate><DataTemplate><Border BorderBrush="#E0E7DF" BorderThickness="0,0,0,1" Padding="3,12" Width="230"><StackPanel><TextBlock Text="{Binding SourceLabel}" FontSize="10" Foreground="#5E8067"/><TextBlock Text="{Binding Timestamp}" FontSize="10" Foreground="#8A998E"/><TextBlock Text="{Binding Text}" MaxHeight="60" TextWrapping="Wrap" Margin="0,5,0,0"/><ItemsControl ItemsSource="{Binding Attachments}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#5E8067"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Border></DataTemplate></ListBox.ItemTemplate></ListBox>
       </DockPanel>
     </Border>
   </Grid>

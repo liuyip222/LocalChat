@@ -18,6 +18,7 @@ void Check(bool condition, string description)
 }
 try
 {
+    await OrganizationTests.Run(root, Check);
     ScreenshotAnnotationTests.Run(Check);
     var bounds = new System.Windows.Size(1920, 1080);
     var chosen = CaptureGeometry.FromPoints(new System.Windows.Point(500, 400), new System.Windows.Point(100, 80), bounds);

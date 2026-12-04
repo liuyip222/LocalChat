@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LocalChat;
 
-public sealed class ChatStore
+public sealed partial class ChatStore
 {
     public const int PageSize = 60;
     public string Root { get; }
@@ -31,9 +31,33 @@ public sealed class ChatStore
                 attachment_id TEXT NOT NULL REFERENCES attachments(id),
                 original_name TEXT NOT NULL, sort_order INTEGER NOT NULL,
                 PRIMARY KEY(message_id, attachment_id));
-            PRAGMA user_version=1;
+
             """;
         command.ExecuteNonQuery();
+        using var tx = db.BeginTransaction();
+        command.Transaction = tx;
+        command.CommandText = "CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL); INSERT OR IGNORE INTO conversations(id,name) VALUES(1,'主会话');";
+        command.ExecuteNonQuery();
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name='conversation_id'";
+        if ((long)command.ExecuteScalar()! == 0)
+        {
+            // SQLite cannot add a REFERENCES column with a non-null default to a populated table.
+            command.CommandText = "ALTER TABLE messages ADD COLUMN conversation_id INTEGER NOT NULL DEFAULT 1";
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = """
+            CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,id);
+            CREATE TRIGGER IF NOT EXISTS validate_message_conversation_insert BEFORE INSERT ON messages
+            WHEN NOT EXISTS(SELECT 1 FROM conversations WHERE id=NEW.conversation_id)
+            BEGIN SELECT RAISE(ABORT,'会话不存在'); END;
+            CREATE TRIGGER IF NOT EXISTS validate_message_conversation_update BEFORE UPDATE OF conversation_id ON messages
+            WHEN NOT EXISTS(SELECT 1 FROM conversations WHERE id=NEW.conversation_id)
+            BEGIN SELECT RAISE(ABORT,'会话不存在'); END;
+            CREATE TABLE IF NOT EXISTS plans (id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
+            PRAGMA user_version=2;
+            """;
+        command.ExecuteNonQuery();
+        tx.Commit();
     }
     private SqliteConnection Open()
     {
@@ -48,7 +72,7 @@ public sealed class ChatStore
             throw new IOException("附件路径超出数据目录。");
         return full;
     }
-    public async Task<long> SendAsync(string text, IReadOnlyList<PendingFile> files, IProgress<string>? progress = null)
+    public async Task<long> SendAsync(string text, IReadOnlyList<PendingFile> files, IProgress<string>? progress = null, long conversationId = 1)
     {
         if (string.IsNullOrWhiteSpace(text) && files.Count == 0) throw new ArgumentException("消息不能为空。");
         var imported = new List<Attachment>();
@@ -96,7 +120,8 @@ public sealed class ChatStore
             using var tx = db.BeginTransaction();
             using var cmd = db.CreateCommand();
             cmd.Transaction = tx;
-            cmd.CommandText = "INSERT INTO messages(text,created_at) VALUES($text,$time); SELECT last_insert_rowid();";
+            cmd.CommandText = "INSERT INTO messages(text,created_at,conversation_id) VALUES($text,$time,$conversation); SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$conversation", conversationId);
             cmd.Parameters.AddWithValue("$text", text);
             cmd.Parameters.AddWithValue("$time", now.ToString("O"));
             var messageId = (long)cmd.ExecuteScalar()!;
@@ -139,8 +164,9 @@ public sealed class ChatStore
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT m.id,m.text,m.created_at FROM messages m
-            WHERE ($before IS NULL OR m.id < $before)
+            SELECT m.id,m.text,m.created_at,m.conversation_id,c.name FROM messages m JOIN conversations c ON c.id=m.conversation_id
+            WHERE ($conversation IS NULL OR m.conversation_id=$conversation)
+            AND ($before IS NULL OR m.id < $before)
             AND ($from IS NULL OR m.created_at >= $from)
             AND ($until IS NULL OR m.created_at < $until)
             AND ($keyword = '' OR instr(lower(m.text),lower($keyword)) > 0 OR EXISTS (
@@ -150,6 +176,7 @@ public sealed class ChatStore
                 WHERE ma.message_id=m.id AND a.kind=$kind))
             ORDER BY m.id DESC LIMIT $limit;
             """;
+        cmd.Parameters.AddWithValue("$conversation", (object?)filter.ConversationId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$before", (object?)beforeId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$from", (object?)filter.From?.ToUniversalTime().ToString("O") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$until", (object?)filter.Until?.ToUniversalTime().ToString("O") ?? DBNull.Value);
@@ -158,7 +185,7 @@ public sealed class ChatStore
         cmd.Parameters.AddWithValue("$limit", limit);
         var results = new List<Message>();
         using (var reader = cmd.ExecuteReader())
-            while (reader.Read()) results.Add(new Message { Id = reader.GetInt64(0), Text = reader.GetString(1), CreatedUtc = DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) });
+            while (reader.Read()) results.Add(new Message { Id = reader.GetInt64(0), Text = reader.GetString(1), ConversationId = reader.GetInt64(3), ConversationName = reader.GetString(4), CreatedUtc = DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) });
         foreach (var message in results)
         {
             using var attachments = db.CreateCommand();
